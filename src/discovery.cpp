@@ -223,6 +223,11 @@ QList<Destination> lanDestinations() {
             destination.netmask = reinterpret_cast<sockaddr_in *>(iface->ifa_netmask)->sin_addr.s_addr;
         if (iface->ifa_broadaddr && iface->ifa_broadaddr->sa_family == AF_INET)
             destination.directed = reinterpret_cast<sockaddr_in *>(iface->ifa_broadaddr)->sin_addr.s_addr;
+        // Some interfaces, including a veth, report the address itself as the
+        // broadcast. The subnet broadcast is what a discovery query needs.
+        if ((destination.directed == 0 || destination.directed == destination.address)
+            && destination.netmask != 0 && destination.netmask != htonl(0xffffffff))
+            destination.directed = (destination.address & destination.netmask) | ~destination.netmask;
         destinations.append(destination);
     }
     freeifaddrs(interfaces);
@@ -271,13 +276,16 @@ struct Sockets {
     }
 };
 
-Opened openUdp(quint16 port, bool broadcast, bool multicast) {
+Opened openUdp(quint16 port, bool broadcast, bool multicast, in_addr_t address = 0) {
     Opened opened;
     opened.fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (opened.fd < 0)
         return opened;
     const int reuse = 1;
     ::setsockopt(opened.fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse);
+#ifdef SO_REUSEPORT
+    ::setsockopt(opened.fd, SOL_SOCKET, SO_REUSEPORT, &reuse, sizeof reuse);
+#endif
     if (broadcast) {
         const int enabled = 1;
         ::setsockopt(opened.fd, SOL_SOCKET, SO_BROADCAST, &enabled, sizeof enabled);
@@ -289,7 +297,7 @@ Opened openUdp(quint16 port, bool broadcast, bool multicast) {
     const int flags = ::fcntl(opened.fd, F_GETFL, 0);
     if (flags >= 0)
         ::fcntl(opened.fd, F_SETFL, flags | O_NONBLOCK);
-    const sockaddr_in local = endpoint(htonl(INADDR_ANY), port);
+    const sockaddr_in local = endpoint(address == 0 ? htonl(INADDR_ANY) : address, port);
     if (::bind(opened.fd, reinterpret_cast<const sockaddr *>(&local), sizeof local) < 0) {
         ::close(opened.fd);
         opened.fd = -1;
@@ -298,11 +306,28 @@ Opened openUdp(quint16 port, bool broadcast, bool multicast) {
     return opened;
 }
 
-void bindDevice(int fd, const QByteArray &name) {
+// SO_BINDTODEVICE needs CAP_NET_RAW. A normal user can still send from one
+// interface by binding the socket to that interface's address.
+bool bindDevice(int fd, const QByteArray &name) {
+    if (fd < 0)
+        return false;
     if (name.isEmpty())
-        ::setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, "", 0);
-    else
-        ::setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name.constData(), static_cast<socklen_t>(name.size() + 1));
+        return ::setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, "", 0) == 0;
+    return ::setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name.constData(), static_cast<socklen_t>(name.size() + 1)) == 0;
+}
+
+bool bindAddress(int fd, in_addr_t address) {
+    if (fd < 0 || address == 0)
+        return false;
+    const sockaddr_in local = endpoint(address, 0);
+    return ::bind(fd, reinterpret_cast<const sockaddr *>(&local), sizeof local) == 0;
+}
+
+in_addr_t addressFor(const QList<Destination> &destinations, const QByteArray &device) {
+    for (const Destination &destination : destinations)
+        if (destination.device == device)
+            return destination.address;
+    return 0;
 }
 
 void useInterface(int fd, in_addr_t address) {
@@ -393,7 +418,8 @@ QString chooseUbiquitiIp(const QStringList &announced, const QHostAddress &from)
 
 // Reads one private http URL and returns the body of a 200, capped, or nothing.
 // The device name keeps a policy route from sending the request out the wrong interface.
-QByteArray httpGet(const QUrl &url, std::chrono::steady_clock::time_point deadline, const QByteArray &device) {
+QByteArray httpGet(const QUrl &url, std::chrono::steady_clock::time_point deadline, const QByteArray &device,
+                   in_addr_t localAddress) {
     if (url.scheme() != QLatin1String("http"))
         return {};
     const QHostAddress host(url.host());
@@ -410,8 +436,8 @@ QByteArray httpGet(const QUrl &url, std::chrono::steady_clock::time_point deadli
         ~Guard() { ::close(fd); }
     } guard{fd};
 
-    if (!device.isEmpty())
-        bindDevice(fd, device);
+    if (!device.isEmpty() && !bindDevice(fd, device))
+        bindAddress(fd, localAddress);
     const int flags = ::fcntl(fd, F_GETFL, 0);
     if (flags >= 0)
         ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
@@ -909,8 +935,6 @@ ScanOutcome scanLan() {
     // source port, and the reply is a broadcast back to 9999. The other protocols
     // still run when that port is already taken.
     const Opened asus = openUdp(9999, true, false);
-    if (asus.busy)
-        outcome.error = ScanError::PortBusy;
     sockets.add(asus.fd);
 
     const Opened ssdp = openUdp(0, false, true);
@@ -923,6 +947,47 @@ ScanOutcome scanLan() {
     sockets.add(mikrotik.fd);
     const Opened mikrotikListen = openUdp(5678, true, false);
     sockets.add(mikrotikListen.fd);
+
+    // One socket per interface, bound to that interface's address. That send
+    // path does not need CAP_NET_RAW, unlike SO_BINDTODEVICE.
+    struct IfaceSockets {
+        Destination dest;
+        int asus = -1;
+        int ssdp = -1;
+        int ubiquiti = -1;
+        int mikrotik = -1;
+    };
+    QList<IfaceSockets> ifaces;
+    bool asusBound = asus.fd >= 0;
+    for (const Destination &destination : destinations) {
+        IfaceSockets iface;
+        iface.dest = destination;
+        iface.asus = openUdp(9999, true, false, destination.address).fd;
+        iface.ssdp = openUdp(0, false, true, destination.address).fd;
+        iface.ubiquiti = openUdp(0, true, true, destination.address).fd;
+        iface.mikrotik = openUdp(0, true, false, destination.address).fd;
+        sockets.add(iface.asus);
+        sockets.add(iface.ssdp);
+        sockets.add(iface.ubiquiti);
+        sockets.add(iface.mikrotik);
+        asusBound = asusBound || iface.asus >= 0;
+        const bool searched = iface.asus >= 0 || iface.ssdp >= 0 || iface.ubiquiti >= 0 || iface.mikrotik >= 0
+            || bindDevice(asus.fd, destination.device) || bindDevice(ssdp.fd, destination.device)
+            || bindDevice(ubiquiti.fd, destination.device) || bindDevice(mikrotik.fd, destination.device);
+        if (!searched)
+            outcome.skipped.append(QString::fromLatin1(destination.device));
+        ifaces.append(iface);
+    }
+    if (asus.fd >= 0)
+        bindDevice(asus.fd, {});
+    if (ssdp.fd >= 0)
+        bindDevice(ssdp.fd, {});
+    if (ubiquiti.fd >= 0)
+        bindDevice(ubiquiti.fd, {});
+    if (mikrotik.fd >= 0)
+        bindDevice(mikrotik.fd, {});
+    if (!asusBound)
+        outcome.error = ScanError::PortBusy;
 
     const QHostAddress ssdpGroup(QStringLiteral("239.255.255.250"));
     const QHostAddress ubiquitiGroup(QStringLiteral("233.89.188.1"));
@@ -1031,45 +1096,58 @@ ScanOutcome scanLan() {
             absorbNode(outcome.nodes, *node);
     };
 
+    const auto blastSsdp = [&](int fd, in_addr_t iface) {
+        if (fd < 0)
+            return;
+        useInterface(fd, iface);
+        for (const char *target : targets) {
+            const QByteArray message = QByteArray("M-SEARCH * HTTP/1.1\r\n"
+                                                  "HOST: 239.255.255.250:1900\r\n"
+                                                  "MAN: \"ssdp:discover\"\r\n"
+                                                  "MX: 1\r\n"
+                                                  "ST: ")
+                + target + "\r\n\r\n";
+            sendTo(fd, toIp(ssdpGroup, 1900), message);
+        }
+    };
+
+    const auto blastUbiquiti = [&](int fd, in_addr_t iface) {
+        if (fd < 0)
+            return;
+        useInterface(fd, iface);
+        sendTo(fd, endpoint(htonl(INADDR_BROADCAST), 10001), ubiquitiProbe);
+        sendTo(fd, endpoint(htonl(INADDR_BROADCAST), 10001), ubiquitiProbe2);
+        sendTo(fd, toIp(ubiquitiGroup, 10001), ubiquitiProbe);
+        sendTo(fd, toIp(ubiquitiGroup, 10001), ubiquitiProbe2);
+    };
+
     const auto transmit = [&] {
         // One unlimited broadcast, then the same query out each real interface,
         // including that interface's own broadcast address.
         if (asus.fd >= 0) {
             bindDevice(asus.fd, {});
             sendTo(asus.fd, endpoint(htonl(INADDR_BROADCAST), 9999), asusQuery);
-            for (const Destination &destination : destinations) {
-                bindDevice(asus.fd, destination.device);
-                sendTo(asus.fd, endpoint(htonl(INADDR_BROADCAST), 9999), asusQuery);
-                if (destination.directed != 0 && destination.directed != htonl(INADDR_BROADCAST))
-                    sendTo(asus.fd, endpoint(destination.directed, 9999), asusQuery);
-            }
-            bindDevice(asus.fd, {});
         }
+        for (const IfaceSockets &iface : ifaces) {
+            const Destination &destination = iface.dest;
+            int fd = iface.asus;
+            if (fd < 0 && asus.fd >= 0 && bindDevice(asus.fd, destination.device))
+                fd = asus.fd;
+            if (fd >= 0) {
+                sendTo(fd, endpoint(htonl(INADDR_BROADCAST), 9999), asusQuery);
+                if (destination.directed != 0 && destination.directed != htonl(INADDR_BROADCAST))
+                    sendTo(fd, endpoint(destination.directed, 9999), asusQuery);
+            }
+        }
+        if (asus.fd >= 0)
+            bindDevice(asus.fd, {});
 
-        const auto sendSsdp = [&](int fd) {
-            sendOn(fd, [&](in_addr_t iface) {
-                useInterface(fd, iface);
-                for (const char *target : targets) {
-                    const QByteArray message = QByteArray("M-SEARCH * HTTP/1.1\r\n"
-                                                          "HOST: 239.255.255.250:1900\r\n"
-                                                          "MAN: \"ssdp:discover\"\r\n"
-                                                          "MX: 1\r\n"
-                                                          "ST: ")
-                        + target + "\r\n\r\n";
-                    sendTo(fd, toIp(ssdpGroup, 1900), message);
-                }
-            });
-        };
-        sendSsdp(ssdp.fd);
+        sendOn(ssdp.fd, [&](in_addr_t iface) { blastSsdp(ssdp.fd, iface); });
+        for (const IfaceSockets &iface : ifaces)
+            blastSsdp(iface.ssdp, iface.dest.address);
 
         const auto sendUbiquiti = [&](int fd) {
-            sendOn(fd, [&](in_addr_t iface) {
-                useInterface(fd, iface);
-                sendTo(fd, endpoint(htonl(INADDR_BROADCAST), 10001), ubiquitiProbe);
-                sendTo(fd, endpoint(htonl(INADDR_BROADCAST), 10001), ubiquitiProbe2);
-                sendTo(fd, toIp(ubiquitiGroup, 10001), ubiquitiProbe);
-                sendTo(fd, toIp(ubiquitiGroup, 10001), ubiquitiProbe2);
-            });
+            sendOn(fd, [&](in_addr_t iface) { blastUbiquiti(fd, iface); });
             if (fd < 0)
                 return;
             for (const Destination &destination : destinations) {
@@ -1088,6 +1166,17 @@ ScanOutcome scanLan() {
         };
         sendUbiquiti(ubiquiti.fd);
         sendUbiquiti(ubiquitiListen.fd);
+        for (const IfaceSockets &iface : ifaces) {
+            blastUbiquiti(iface.ubiquiti, iface.dest.address);
+            if (iface.dest.directed != 0 && iface.dest.directed != htonl(INADDR_BROADCAST)) {
+                sendTo(iface.ubiquiti, endpoint(iface.dest.directed, 10001), ubiquitiProbe);
+                sendTo(iface.ubiquiti, endpoint(iface.dest.directed, 10001), ubiquitiProbe2);
+            }
+            for (in_addr_t gateway : gatewayByDevice.value(iface.dest.device)) {
+                sendTo(iface.ubiquiti, endpoint(gateway, 10001), ubiquitiProbe);
+                sendTo(iface.ubiquiti, endpoint(gateway, 10001), ubiquitiProbe2);
+            }
+        }
 
         const auto sendMndp = [&](int fd) {
             if (fd < 0)
@@ -1104,13 +1193,40 @@ ScanOutcome scanLan() {
         };
         sendMndp(mikrotik.fd);
         sendMndp(mikrotikListen.fd);
+        for (const IfaceSockets &iface : ifaces) {
+            sendTo(iface.mikrotik, endpoint(htonl(INADDR_BROADCAST), 5678), refresh);
+            if (iface.dest.directed != 0 && iface.dest.directed != htonl(INADDR_BROADCAST))
+                sendTo(iface.mikrotik, endpoint(iface.dest.directed, 5678), refresh);
+        }
     };
 
     // Our own broadcast comes back at once, so the wait keeps going after that echo.
     // SSDP's MX asks devices to answer within a second, which this window covers.
     const auto started = std::chrono::steady_clock::now();
-    const auto horizon = started + std::chrono::milliseconds(asus.fd >= 0 ? 2100 : 1600);
+    const auto horizon = started + std::chrono::milliseconds(asusBound ? 2100 : 1600);
     auto nextSend = started;
+    enum class Kind { Asus, Ssdp, Ubiquiti, Mndp };
+    struct Watch {
+        int fd = -1;
+        Kind kind = Kind::Asus;
+    };
+    QList<Watch> watches;
+    const auto watch = [&](int fd, Kind kind) {
+        if (fd >= 0)
+            watches.append(Watch{fd, kind});
+    };
+    watch(asus.fd, Kind::Asus);
+    watch(ssdp.fd, Kind::Ssdp);
+    watch(ubiquiti.fd, Kind::Ubiquiti);
+    watch(ubiquitiListen.fd, Kind::Ubiquiti);
+    watch(mikrotik.fd, Kind::Mndp);
+    watch(mikrotikListen.fd, Kind::Mndp);
+    for (const IfaceSockets &iface : ifaces) {
+        watch(iface.asus, Kind::Asus);
+        watch(iface.ssdp, Kind::Ssdp);
+        watch(iface.ubiquiti, Kind::Ubiquiti);
+        watch(iface.mikrotik, Kind::Mndp);
+    }
     while (std::chrono::steady_clock::now() < horizon) {
         if (std::chrono::steady_clock::now() >= nextSend) {
             transmit();
@@ -1120,49 +1236,34 @@ ScanOutcome scanLan() {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now());
         if (left.count() <= 0)
             continue;
-        pollfd ready[6];
-        int count = 0;
-        const int watched[] = {asus.fd, ssdp.fd, ubiquiti.fd, ubiquitiListen.fd, mikrotik.fd, mikrotikListen.fd};
-        int indexOf[6];
-        for (int i = 0; i < 6; ++i) {
-            if (watched[i] < 0)
-                continue;
-            ready[count].fd = watched[i];
-            ready[count].events = POLLIN;
-            ready[count].revents = 0;
-            indexOf[count] = i;
-            ++count;
-        }
-        if (count == 0)
+        if (watches.isEmpty())
             break;
-        const int result = ::poll(ready, static_cast<nfds_t>(count), static_cast<int>(left.count()));
+        QList<pollfd> ready(watches.size());
+        for (int i = 0; i < watches.size(); ++i) {
+            ready[i].fd = watches.at(i).fd;
+            ready[i].events = POLLIN;
+            ready[i].revents = 0;
+        }
+        const int result = ::poll(ready.data(), static_cast<nfds_t>(ready.size()), static_cast<int>(left.count()));
         if (result < 0 && errno == EINTR)
             continue;
         if (result <= 0)
             continue;
-        for (int i = 0; i < count; ++i) {
+        for (int i = 0; i < watches.size(); ++i) {
             if ((ready[i].revents & POLLIN) == 0)
                 continue;
-            switch (indexOf[i]) {
-            case 0:
-                collect(asus.fd, takeAsus);
+            switch (watches.at(i).kind) {
+            case Kind::Asus:
+                collect(watches.at(i).fd, takeAsus);
                 break;
-            case 1:
-                collectSsdp(ssdp.fd);
+            case Kind::Ssdp:
+                collectSsdp(watches.at(i).fd);
                 break;
-            case 2:
-                collect(ubiquiti.fd, takeUbiquiti);
+            case Kind::Ubiquiti:
+                collect(watches.at(i).fd, takeUbiquiti);
                 break;
-            case 3:
-                collect(ubiquitiListen.fd, takeUbiquiti);
-                break;
-            case 4:
-                collect(mikrotik.fd, takeMndp);
-                break;
-            case 5:
-                collect(mikrotikListen.fd, takeMndp);
-                break;
-            default:
+            case Kind::Mndp:
+                collect(watches.at(i).fd, takeMndp);
                 break;
             }
         }
@@ -1186,7 +1287,8 @@ ScanOutcome scanLan() {
         const bool readable = location.scheme() == QLatin1String("http") && isPrivateIpv4(QHostAddress(location.host()))
             && location.userName().isEmpty();
         if (readable && fetched < 12 && std::chrono::steady_clock::now() < fetchUntil) {
-            const QByteArray body = httpGet(location, fetchUntil, deviceFor(destinations, QHostAddress(location.host())));
+            const QByteArray device = deviceFor(destinations, QHostAddress(location.host()));
+            const QByteArray body = httpGet(location, fetchUntil, device, addressFor(destinations, device));
             ++fetched;
             if (!body.isEmpty())
                 described = parseDescription(body, notices.at(i).location, noticeFrom.at(i));

@@ -4,6 +4,7 @@
 
 #include <QAbstractListModel>
 #include <QSet>
+#include <QStringList>
 #include <QThread>
 
 class NodeModel : public QAbstractListModel {
@@ -114,6 +115,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString clientAddress READ clientAddress NOTIFY clientAddressChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
     Q_PROPERTY(bool portBusy READ portBusy NOTIFY portBusyChanged)
+    Q_PROPERTY(QStringList skippedInterfaces READ skippedInterfaces NOTIFY skippedInterfacesChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -123,6 +125,7 @@ public:
     QString clientAddress() const { return m_clientAddress; }
     bool searching() const { return m_searching; }
     bool portBusy() const { return m_portBusy; }
+    QStringList skippedInterfaces() const { return m_skippedInterfaces; }
 
     Q_INVOKABLE void search();
     Q_INVOKABLE void openAt(int row);
@@ -133,6 +136,7 @@ public:
 signals:
     void searchingChanged();
     void portBusyChanged();
+    void skippedInterfacesChanged();
     void clientAddressChanged();
 
 private:
@@ -143,4 +147,5 @@ private:
     QString m_clientAddress;
     bool m_searching = false;
     bool m_portBusy = false;
+    QStringList m_skippedInterfaces;
 };

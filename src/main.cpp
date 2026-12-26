@@ -10,15 +10,41 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <cstdio>
+
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
 
-int main(int argc, char *argv[]) {
-    bool demo = false;
+namespace {
+
+bool hasFlag(int argc, char *argv[], const char *flag) {
     for (int i = 1; i < argc; ++i)
-        if (qstrcmp(argv[i], "--demo") == 0)
-            demo = true;
+        if (qstrcmp(argv[i], flag) == 0)
+            return true;
+    return false;
+}
+
+} // namespace
+
+int main(int argc, char *argv[]) {
+    if (hasFlag(argc, argv, "--help") || hasFlag(argc, argv, "-h")) {
+        std::fputs("Usage: nodes [options]\n"
+                   "Find ASUS routers on the local network.\n"
+                   "\n"
+                   "Options:\n"
+                   "  --demo       Show sample devices\n"
+                   "  --help       Show this help\n"
+                   "  --version    Show the version\n",
+                   stdout);
+        return 0;
+    }
+    if (hasFlag(argc, argv, "--version") || hasFlag(argc, argv, "-v")) {
+        std::fputs("nodes 0.1.0\n", stdout);
+        return 0;
+    }
+
+    const bool demo = hasFlag(argc, argv, "--demo");
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("nodes");

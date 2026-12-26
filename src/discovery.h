@@ -72,6 +72,9 @@ enum class ScanError { None, PortBusy };
 struct ScanOutcome {
     QList<Node> nodes;
     ScanError error = ScanError::None;
+    // Interfaces that could not be searched, by name. Empty when every LAN
+    // interface was asked.
+    QStringList skipped;
 };
 
 // Asks the LAN for routers and collects the replies. Blocks.

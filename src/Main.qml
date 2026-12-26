@@ -6,7 +6,7 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: win
     width: 680
-    height: 600
+    height: 640
     minimumWidth: 560
     minimumHeight: 420
     visible: true
@@ -29,8 +29,18 @@ ApplicationWindow {
         if (backend.searching)
             return qsTr("Searching…")
         if (backend.nodes.count === 0)
-            return backend.portBusy ? qsTr("Port 9999 is in use.") : qsTr("No devices answered.")
+            return qsTr("No devices answered.")
         return qsTr("%Ln devices", "", backend.nodes.count)
+    }
+
+    readonly property string warning: {
+        const language = translator.language
+        const parts = []
+        if (backend.portBusy)
+            parts.push(qsTr("Port 9999 is in use."))
+        if (backend.skippedInterfaces.length > 0)
+            parts.push(qsTr("Could not search %1.").arg(backend.skippedInterfaces.join(", ")))
+        return parts.join(" ")
     }
 
     function modeName(mode) {
@@ -53,7 +63,14 @@ ApplicationWindow {
         return modeName(mode)
     }
 
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
+    function toggleHelp() {
+        if (help.opened)
+            help.close()
+        else
+            help.open()
+    }
+
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.toggleHelp() }
     Shortcut { sequence: "Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; onActivated: backend.search() }
     Shortcut { sequence: "Return"; enabled: list.count > 0; onActivated: backend.openAt(backend.devices.sourceAt(list.currentIndex)) }
@@ -92,12 +109,52 @@ ApplicationWindow {
                     font.weight: Font.Medium
                 }
                 Item { Layout.fillWidth: true }
+                Button {
+                    id: searchButton
+                    objectName: "search"
+                    text: qsTr("Search")
+                    enabled: !backend.searching
+                    onClicked: backend.search()
+                    // Qt 6.8 Material buttons pad 14px above and below the label.
+                    // A fixed 28px height leaves the label with no room, so the
+                    // button draws as an empty pill.
+                    contentItem: Label {
+                        text: searchButton.text
+                        font: searchButton.font
+                        color: searchButton.enabled ? theme.foreground : win.muted
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                Button {
+                    id: helpButton
+                    objectName: "helpButton"
+                    text: qsTr("Help")
+                    onClicked: win.toggleHelp()
+                    contentItem: Label {
+                        text: helpButton.text
+                        font: helpButton.font
+                        color: theme.foreground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
                 Label {
                     objectName: "status"
                     text: win.summary
                     color: win.muted
                     font.pixelSize: 14
                 }
+            }
+
+            Label {
+                objectName: "warning"
+                visible: text !== "" && !backend.searching
+                Layout.fillWidth: true
+                text: win.warning
+                color: theme.colors.yellow || theme.accent
+                font.pixelSize: 13
+                wrapMode: Text.Wrap
             }
 
             ListView {
@@ -108,6 +165,17 @@ ApplicationWindow {
                 clip: true
                 spacing: 0
                 model: backend.devices
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AlwaysOn
+                    visible: list.contentHeight > list.height + 1
+                    width: 10
+                    contentItem: Rectangle {
+                        implicitWidth: 8
+                        radius: 4
+                        color: win.muted
+                    }
+                }
                 // A binding here would pin the selection on the first row.
                 keyNavigationEnabled: false
                 onCountChanged: {
@@ -124,7 +192,7 @@ ApplicationWindow {
                 Label {
                     objectName: "empty"
                     anchors.centerIn: parent
-                    visible: list.count === 0 && !backend.searching && !backend.portBusy
+                    visible: list.count === 0 && !backend.searching
                     text: qsTr("Press Space to search again")
                     color: win.muted
                 }
@@ -152,18 +220,21 @@ ApplicationWindow {
                     width: ListView.view.width
                     // Nodes of one mesh sit close together. The next network gets a gap.
                     height: card.height + (last ? 10 : 2)
+                    // Attached to the delegate root. A child Rectangle does not see it.
+                    readonly property bool current: ListView.isCurrentItem
 
                     Rectangle {
                         id: card
+                        objectName: "card"
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.leftMargin: nest ? 28 : 0
                         height: body.implicitHeight + 28
                         radius: theme.radius
-                        color: ListView.isCurrentItem ? (theme.colors.selection || theme.accent) : win.card
-                        border.width: ListView.isCurrentItem ? 0 : 1
-                        border.color: theme.colors.border || theme.colors.selection || win.muted
+                        color: row.current ? (theme.colors.selection || theme.accent) : win.card
+                        border.width: row.current ? 2 : 1
+                        border.color: row.current ? theme.accent : (theme.colors.border || theme.colors.selection || win.muted)
 
                     ColumnLayout {
                         id: body
@@ -329,6 +400,7 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
+        onOpened: helpBody.forceActiveFocus()
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection || theme.accent
@@ -336,7 +408,9 @@ ApplicationWindow {
         }
 
         ColumnLayout {
+            id: helpBody
             spacing: 8
+            focus: true
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
@@ -348,6 +422,7 @@ ApplicationWindow {
                     { keys: "Down", action: qsTr("Select the next device") },
                     { keys: "Left, Right", action: qsTr("Collapse or expand a mesh") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
+                    { keys: "Esc", action: qsTr("Close the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]
                 delegate: RowLayout {

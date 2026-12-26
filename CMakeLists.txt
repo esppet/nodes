@@ -30,6 +30,9 @@ add_executable(nodes_tests tests/nodes_tests.cpp src/resources.qrc)
 target_link_libraries(nodes_tests PRIVATE nodes_core Qt6::Test)
 add_test(NAME nodes_tests COMMAND nodes_tests)
 set_tests_properties(nodes_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+add_test(NAME nodes_help COMMAND nodes --help)
+add_test(NAME nodes_version COMMAND nodes --version)
+set_tests_properties(nodes_help nodes_version PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.
