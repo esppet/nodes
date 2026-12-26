@@ -1,19 +1,21 @@
 # Nodes
 
-Find routers on the local network and open their web page.
+ASUS Device Discovery for Linux. It finds the routers that answer on this network and opens their web page.
 
 ![Nodes](screenshot.png)
 
-Nodes asks the local network and lists the routers that answer. On an ASUS mesh, the main unit is marked Main and the others sit under it. The address at the bottom is this computer.
+Nodes speaks the discovery protocols those routers already use. It lists the ones that answer, marks the main unit of an ASUS mesh, and opens that unit's page. Phones, computers, and printers belong to a network scanner such as Nmap. The search never logs in and never sends a command.
+
+On an ASUS mesh, the main unit is marked Main and the other units sit under it. The arrow, or Left and Right, folds them. A router outside that mesh stays on its own line. The address at the bottom is this computer.
 
 | Routers | Discovery |
 | --- | --- |
-| ASUS, including AiMesh | UDP 9999 |
+| ASUS, including AiMesh | UDP 9999. The query leaves from that same port. |
 | Netgear, TP-Link, Linksys, D-Link, AVM, Huawei, Zyxel, and most other gateways | UPnP, when the router has it on |
 | Ubiquiti, including EdgeRouter | UDP 10001. An EdgeRouter answers a direct probe, not the broadcast. |
 | MikroTik | UDP 5678 |
 
-A router with discovery turned off does not appear. The search never logs in and never sends a command.
+A router stays hidden when discovery is turned off, when only a cloud account can see it, or when it is on another subnet. eero and Google Nest are often in the cloud case. If an ASUS router is missing, allow UDP 9999 from the local network.
 
 | Key | Action |
 | --- | --- |
@@ -24,4 +26,12 @@ A router with discovery turned off does not appear. The search never logs in and
 | ? | Show or hide the shortcuts |
 | Q | Quit |
 
-ASUS devices reply to UDP port 9999. If one is missing, allow that port from the local network.
+## Build
+
+```
+bin/build
+bin/test
+cmake --install build --prefix ~/.local
+```
+
+The build needs CMake and Qt 6: Core, Gui, Network, Qml, Quick, QuickControls2, and DBus. Nodes is MIT licensed. Theme and language handling started from the Omarchy app templates.
