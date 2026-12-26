@@ -1,14 +1,12 @@
 # Nodes
 
-ASUS Device Discovery for Linux. It finds the mesh on this network and opens its web page.
+ASUS Device Discovery for Linux.
 
 ![Nodes](screenshot.png)
 
-Nodes lists the ASUS units that answer, marks the main one, and opens its page. Phones, computers, and printers belong to a network scanner such as Nmap. The search never logs in and never sends a command.
+Mesh nodes are grouped under the main unit. Left and Right fold the group. A repeater stays on its own row. The address in the corner is this computer.
 
-The main unit is marked Main and the other units sit under it. The arrow, or Left and Right, folds them. The address at the bottom is this computer.
-
-ASUS units reply on UDP 9999, and the query leaves from that same port. If one is missing, allow UDP 9999 from the local network. A unit with discovery turned off does not appear.
+ASUS units answer on UDP 9999, and the query has to be sent from that port. If one is missing, allow UDP 9999 from the local network. A unit with discovery turned off does not answer. Nodes does not log in.
 
 | Key | Action |
 | --- | --- |
@@ -27,4 +25,4 @@ bin/test
 cmake --install build --prefix ~/.local
 ```
 
-The build needs CMake and Qt 6: Core, Gui, Network, Qml, Quick, QuickControls2, and DBus. Nodes is MIT licensed. Theme and language handling started from the Omarchy app templates.
+CMake and Qt 6: Core, Gui, Network, Qml, Quick, QuickControls2, DBus. MIT.
