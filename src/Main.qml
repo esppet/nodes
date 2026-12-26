@@ -110,17 +110,34 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
                 Button {
+                    id: searchButton
                     objectName: "search"
                     text: qsTr("Search")
                     enabled: !backend.searching
-                    implicitHeight: 28
                     onClicked: backend.search()
+                    // Qt 6.8 Material buttons pad 14px above and below the label.
+                    // A fixed 28px height leaves the label with no room, so the
+                    // button draws as an empty pill.
+                    contentItem: Label {
+                        text: searchButton.text
+                        font: searchButton.font
+                        color: searchButton.enabled ? theme.foreground : win.muted
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
                 Button {
+                    id: helpButton
                     objectName: "helpButton"
                     text: qsTr("Help")
-                    implicitHeight: 28
                     onClicked: win.toggleHelp()
+                    contentItem: Label {
+                        text: helpButton.text
+                        font: helpButton.font
+                        color: theme.foreground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
                 Label {
                     objectName: "status"
