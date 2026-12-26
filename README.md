@@ -1,12 +1,10 @@
 # Nodes
 
-ASUS Device Discovery for Linux.
+Nodes is an ASUS Device Discovery tool for Linux.
 
 ![Nodes](screenshot.png)
 
-Mesh nodes are grouped under the main unit. Left and Right fold the group. A repeater stays on its own row. The address in the corner is this computer.
-
-ASUS units answer on UDP 9999, and the query has to be sent from that port. If one is missing, allow UDP 9999 from the local network. A unit with discovery turned off does not answer. Nodes does not log in.
+If an ASUS unit doesn't show up, make sure UDP port 9999 is allowed from the local network and that discovery is enabled on the unit. Nodes sends its search from that port, because ASUS units ignore requests from any other port. It never logs in to your devices.
 
 | Key | Action |
 | --- | --- |
@@ -30,4 +28,4 @@ cmake --install build --prefix ~/.local
 
 On Arch Linux install `cmake`, `qt6-base`, `qt6-declarative`, and `qt6-svg`. On Debian or Ubuntu install `cmake`, `g++`, `qt6-base-dev`, `qt6-declarative-dev`, `qt6-svg-dev`, `qml6-module-qtquick`, `qml6-module-qtquick-controls`, and `qml6-module-qtquick-layouts`.
 
-CMake and Qt 6: Core, Gui, Network, Qml, Quick, QuickControls2, DBus. MIT.
+You'll need CMake and Qt 6, with the Core, Gui, Network, Qml, Quick, QuickControls2 and DBus modules. Released under the MIT license.
