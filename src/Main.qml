@@ -49,7 +49,7 @@ ApplicationWindow {
         if (meshRole === "main")
             return qsTr("Main")
         if (meshRole === "node")
-            return qsTr("Node")
+            return qsTr("Mesh")
         return modeName(mode)
     }
 
@@ -226,7 +226,9 @@ ApplicationWindow {
                                 const parts = []
                                 const named = win.modeName(mode)
                                 const title = printer !== "" ? printer : product
-                                if (meshRole !== "" && named !== "")
+                                // sw_mode 2 is both a mesh satellite and a repeater. The chip
+                                // says which, so the line does not call a mesh unit a repeater.
+                                if (meshRole === "main" && named !== "")
                                     parts.push(named)
                                 if (vendor !== "" && title.indexOf(vendor) < 0 && product.indexOf(vendor) < 0)
                                     parts.push(vendor)

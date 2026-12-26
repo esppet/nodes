@@ -878,8 +878,10 @@ void assignMeshRoles(QList<Node> &nodes) {
             repeater = repeater || nodes[index].mode == 2;
             controller = controller || nodes[index].mode == 1 || nodes[index].mode == 3;
         }
-        // AiMesh reports the main unit as an access point and the others as
-        // repeaters. A lone access point is not a mesh.
+        // AiMesh reports the main unit as an access point or a router, and a
+        // satellite as sw_mode 2, the same value as repeater mode. Sharing the
+        // main unit's name makes it a mesh node. Alone, it stays a repeater.
+        // A lone access point is not a mesh.
         if (!repeater || !controller)
             continue;
         for (int index : group) {

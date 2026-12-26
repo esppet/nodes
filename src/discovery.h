@@ -22,7 +22,8 @@ struct Node {
     QString url;
     // 1 router, 2 repeater, 3 access point, 4 hotspot. 0 when the protocol has no mode.
     int mode = 0;
-    // "main" or "node" when this SSID has both a controller and repeaters.
+    // "main" or "node" when this SSID has a controller and sw_mode 2 units.
+    // A sw_mode 2 unit with no controller on its SSID stays unmarked: a repeater.
     QString meshRole;
 };
 

@@ -785,6 +785,9 @@ private slots:
         backend.setNodes(nodes);
 
         QTRY_VERIFY(withText(window->contentItem(), QString("Main")));
+        QTRY_VERIFY(withText(window->contentItem(), QString("Mesh")));
+        QTRY_VERIFY(withText(window->contentItem(), QString("ASUS  ·  home")));
+        QVERIFY(!withText(window->contentItem(), QString("Repeater")));
         QTRY_VERIFY(withText(window->contentItem(), QString("Loft")));
         QTRY_VERIFY(withText(window->contentItem(), QString("Office")));
         QTRY_VERIFY(withText(window->contentItem(), QString("AVM  ·  FRITZ!Box 7590")));
