@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -14,6 +15,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QUdpSocket>
 #include <QtTest>
 
 #include "backend.h"
@@ -766,6 +768,11 @@ private slots:
         QCOMPARE(status->property("text").toString(), QString("No devices answered."));
         QVERIFY(empty->isVisible());
         QCOMPARE(empty->property("text").toString(), QString("Press Space to search again"));
+        QVERIFY(item(window->contentItem(), "search"));
+        QVERIFY(item(window->contentItem(), "helpButton"));
+        auto *warning = item(window->contentItem(), "warning");
+        QVERIFY(warning);
+        QVERIFY(!warning->isVisible());
 
         // Synthetic replies only. search() would bind port 9999 and ask the live network.
         const unsigned char loft[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
@@ -794,8 +801,26 @@ private slots:
         QCOMPARE(status->property("text").toString(), QString("3 devices"));
         QVERIFY(!empty->isVisible());
         QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY(item(window->contentItem(), "card"));
+        const auto cards = [&] {
+            QList<QQuickItem *> found;
+            const auto walk = [&](auto &&self, QQuickItem *from) -> void {
+                for (auto *child : from->childItems()) {
+                    if (child->objectName() == QLatin1String("card"))
+                        found.append(child);
+                    self(self, child);
+                }
+            };
+            walk(walk, window->contentItem());
+            return found;
+        };
+        QTRY_VERIFY(cards().size() >= 2);
+        const QColor selected = cards().at(0)->property("color").value<QColor>();
+        const QColor other = cards().at(1)->property("color").value<QColor>();
+        QVERIFY(selected != other);
         QTest::keyClick(window, Qt::Key_Down);
         QCOMPARE(list->property("currentIndex").toInt(), 1);
+        QTRY_VERIFY(cards().at(1)->property("color").value<QColor>() != cards().at(0)->property("color").value<QColor>());
         QTest::keyClick(window, Qt::Key_Up);
         QCOMPARE(list->property("currentIndex").toInt(), 0);
 
@@ -819,12 +844,80 @@ private slots:
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
+        QTest::keyClick(window, '?');
+        QTRY_VERIFY(!help->property("visible").toBool());
+        QTest::keyClick(window, '?');
+        QTRY_VERIFY(help->property("opened").toBool());
         // A Material popup animates out: `opened` drops at once, `visible` after.
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!help->property("visible").toBool());
+
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          item(window->contentItem(), "helpButton")->mapToScene(
+                              QPointF(item(window->contentItem(), "helpButton")->width() / 2,
+                                      item(window->contentItem(), "helpButton")->height() / 2)).toPoint());
+        QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void busyPortWarnsEvenWhenDevicesAnswer() {
+        QUdpSocket holder;
+        QVERIFY(holder.bind(QHostAddress::AnyIPv4, 9999, QUdpSocket::DontShareAddress));
+
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend;
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        backend.search();
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.searching(), 8000);
+        QVERIFY(backend.portBusy());
+        auto *warning = item(window->contentItem(), "warning");
+        QVERIFY(warning);
+        QTRY_VERIFY(warning->isVisible());
+        QVERIFY(warning->property("text").toString().contains(QStringLiteral("Port 9999 is in use.")));
+
+        // Other protocols can still fill the list. The warning stays up beside the count.
+        const unsigned char mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+        backend.setNodes({*parseDiscoveryReply(discoveryReply("home", "Lyra", 3, mac, "Loft"), QHostAddress("192.0.2.1"))});
+        auto *status = item(window->contentItem(), "status");
+        QVERIFY(status);
+        QTRY_COMPARE(status->property("text").toString(), QString("1 device"));
+        QVERIFY(warning->isVisible());
+        QVERIFY(warning->property("text").toString().contains(QStringLiteral("Port 9999 is in use.")));
+
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void helpAndVersionPrintAndExit() {
+        const QString binary = QCoreApplication::applicationDirPath() + QStringLiteral("/nodes");
+        if (!QFile::exists(binary))
+            QSKIP("nodes binary is not next to the tests");
+        QProcess help;
+        help.start(binary, {QStringLiteral("--help")});
+        QVERIFY(help.waitForFinished(3000));
+        QCOMPARE(help.exitCode(), 0);
+        QVERIFY(QString::fromUtf8(help.readAllStandardOutput()).contains(QStringLiteral("--demo")));
+        QProcess version;
+        version.start(binary, {QStringLiteral("--version")});
+        QVERIFY(version.waitForFinished(3000));
+        QCOMPARE(version.exitCode(), 0);
+        QCOMPARE(QString::fromUtf8(version.readAllStandardOutput()).trimmed(), QStringLiteral("nodes 0.1.0"));
     }
 };
 

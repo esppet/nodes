@@ -1,7 +1,10 @@
 {
   "%Ln devices": { "one": "%Ln device", "other": "%Ln devices" },
   "Access point": "Access point",
+  "Close the shortcuts": "Close the shortcuts",
   "Collapse or expand a mesh": "Collapse or expand a mesh",
+  "Could not search %1.": "Could not search %1.",
+  "Help": "Help",
   "Hotspot": "Hotspot",
   "Main": "Main",
   "Mesh": "Mesh",
@@ -13,6 +16,7 @@
   "Quit": "Quit",
   "Repeater": "Repeater",
   "Router": "Router",
+  "Search": "Search",
   "Search again": "Search again",
   "Searching…": "Searching…",
   "Select the next device": "Select the next device",

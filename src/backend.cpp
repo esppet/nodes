@@ -228,16 +228,22 @@ void Backend::search() {
         m_portBusy = false;
         emit portBusyChanged();
     }
+    if (!m_skippedInterfaces.isEmpty()) {
+        m_skippedInterfaces.clear();
+        emit skippedInterfacesChanged();
+    }
     emit searchingChanged();
 
     auto *thread = new ScanThread;
     connect(thread, &QThread::finished, this, [this, thread] {
         m_portBusy = thread->outcome.error == ScanError::PortBusy;
+        m_skippedInterfaces = thread->outcome.skipped;
         setNodes(thread->outcome.nodes);
         thread->deleteLater();
         m_searching = false;
         setClientAddress(localLanAddresses().join(QStringLiteral("  ·  ")));
         emit portBusyChanged();
+        emit skippedInterfacesChanged();
         emit searchingChanged();
     });
     thread->start();
@@ -301,4 +307,12 @@ void Backend::showDemo() {
     setNodes({aisle, office, main, living});
     // TEST-NET, like the rows above, so a demo shot never shows this computer.
     setClientAddress(QStringLiteral("192.0.2.100"));
+    if (m_portBusy) {
+        m_portBusy = false;
+        emit portBusyChanged();
+    }
+    if (!m_skippedInterfaces.isEmpty()) {
+        m_skippedInterfaces.clear();
+        emit skippedInterfacesChanged();
+    }
 }

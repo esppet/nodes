@@ -1,7 +1,10 @@
 {
   "%Ln devices": { "one": "%Ln enhed", "other": "%Ln enheder" },
   "Access point": "Adgangspunkt",
+  "Close the shortcuts": "Luk genvejene",
   "Collapse or expand a mesh": "Fold et mesh sammen eller ud",
+  "Could not search %1.": "Kunne ikke søge på %1.",
+  "Help": "Hjælp",
   "Hotspot": "Hotspot",
   "Main": "Hoved",
   "Mesh": "Mesh",
@@ -13,6 +16,7 @@
   "Quit": "Afslut",
   "Repeater": "Repeater",
   "Router": "Router",
+  "Search": "Søg",
   "Search again": "Søg igen",
   "Searching…": "Søger…",
   "Select the next device": "Vælg næste enhed",

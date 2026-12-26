@@ -15,7 +15,10 @@ ASUS units answer on UDP 9999, and the query has to be sent from that port. If o
 | Up, Down | Select a device |
 | Left, Right | Collapse or expand a mesh |
 | ? | Show or hide the shortcuts |
+| Esc | Close the shortcuts |
 | Q | Quit |
+
+Search and Help are also on the window. `--demo` shows sample devices.
 
 ## Build
 
@@ -24,5 +27,7 @@ bin/build
 bin/test
 cmake --install build --prefix ~/.local
 ```
+
+On Arch Linux install `cmake`, `qt6-base`, `qt6-declarative`, and `qt6-svg`. On Debian or Ubuntu install `cmake`, `g++`, `qt6-base-dev`, `qt6-declarative-dev`, `qt6-svg-dev`, `qml6-module-qtquick`, `qml6-module-qtquick-controls`, and `qml6-module-qtquick-layouts`.
 
 CMake and Qt 6: Core, Gui, Network, Qml, Quick, QuickControls2, DBus. MIT.

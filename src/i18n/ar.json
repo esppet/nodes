@@ -8,7 +8,10 @@
     "other": "%Ln جهاز"
   },
   "Access point": "نقطة وصول",
+  "Close the shortcuts": "أغلق الاختصارات",
   "Collapse or expand a mesh": "اطوِ الشبكة أو افردها",
+  "Could not search %1.": "تعذّر البحث في %1.",
+  "Help": "مساعدة",
   "Hotspot": "نقطة اتصال",
   "Main": "رئيسي",
   "Mesh": "ميش",
@@ -20,6 +23,7 @@
   "Quit": "خروج",
   "Repeater": "مكرر",
   "Router": "موجّه",
+  "Search": "بحث",
   "Search again": "ابحث مجددًا",
   "Searching…": "جارٍ البحث…",
   "Select the next device": "اختر الجهاز التالي",
