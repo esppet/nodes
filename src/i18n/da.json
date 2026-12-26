@@ -1,0 +1,21 @@
+{
+  "%Ln devices": { "one": "%Ln enhed", "other": "%Ln enheder" },
+  "Access point": "Adgangspunkt",
+  "Collapse or expand a mesh": "Fold et mesh sammen eller ud",
+  "Hotspot": "Hotspot",
+  "Main": "Hoved",
+  "No devices answered.": "Ingen enheder svarede.",
+  "Node": "Node",
+  "Nodes": "Noder",
+  "Open the web page": "Åbn websiden",
+  "Port 9999 is in use.": "Port 9999 er i brug.",
+  "Press Space to search again": "Tryk på Space for at søge igen",
+  "Quit": "Afslut",
+  "Repeater": "Repeater",
+  "Router": "Router",
+  "Search again": "Søg igen",
+  "Searching…": "Søger…",
+  "Select the next device": "Vælg næste enhed",
+  "Select the previous device": "Vælg forrige enhed",
+  "Show or hide the shortcuts": "Vis eller skjul genvejene"
+}

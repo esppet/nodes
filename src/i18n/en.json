@@ -1,0 +1,21 @@
+{
+  "%Ln devices": { "one": "%Ln device", "other": "%Ln devices" },
+  "Access point": "Access point",
+  "Collapse or expand a mesh": "Collapse or expand a mesh",
+  "Hotspot": "Hotspot",
+  "Main": "Main",
+  "No devices answered.": "No devices answered.",
+  "Node": "Node",
+  "Nodes": "Nodes",
+  "Open the web page": "Open the web page",
+  "Port 9999 is in use.": "Port 9999 is in use.",
+  "Press Space to search again": "Press Space to search again",
+  "Quit": "Quit",
+  "Repeater": "Repeater",
+  "Router": "Router",
+  "Search again": "Search again",
+  "Searching…": "Searching…",
+  "Select the next device": "Select the next device",
+  "Select the previous device": "Select the previous device",
+  "Show or hide the shortcuts": "Show or hide the shortcuts"
+}

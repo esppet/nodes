@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Nodes
+Name[da]=Noder
+Name[ar]=العقد
+Comment=Find routers on the local network
+Comment[da]=Find routere på det lokale netværk
+Comment[ar]=اعثر على أجهزة التوجيه على الشبكة المحلية
+Exec=nodes
+Icon=nodes
+Terminal=false
+Categories=Network;Utility;
+StartupWMClass=nodes

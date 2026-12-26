@@ -1,0 +1,28 @@
+{
+  "%Ln devices": {
+    "zero": "لا أجهزة",
+    "one": "جهاز واحد",
+    "two": "جهازان",
+    "few": "%Ln أجهزة",
+    "many": "%Ln جهازًا",
+    "other": "%Ln جهاز"
+  },
+  "Access point": "نقطة وصول",
+  "Collapse or expand a mesh": "اطوِ الشبكة أو افردها",
+  "Hotspot": "نقطة اتصال",
+  "Main": "رئيسي",
+  "No devices answered.": "لم يُجب أي جهاز.",
+  "Node": "عقدة",
+  "Nodes": "العقد",
+  "Open the web page": "افتح صفحة الويب",
+  "Port 9999 is in use.": "المنفذ 9999 مستخدم.",
+  "Press Space to search again": "اضغط Space للبحث مجددًا",
+  "Quit": "خروج",
+  "Repeater": "مكرر",
+  "Router": "موجّه",
+  "Search again": "ابحث مجددًا",
+  "Searching…": "جارٍ البحث…",
+  "Select the next device": "اختر الجهاز التالي",
+  "Select the previous device": "اختر الجهاز السابق",
+  "Show or hide the shortcuts": "أظهر الاختصارات أو أخفها"
+}
