@@ -1,6 +1,6 @@
 # Nodes
 
-Find ASUS routers on your local network.
+Nodes is an ASUS Device Discovery tool for Linux.
 
 ![Nodes](screenshot.png)
 
